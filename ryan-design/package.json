@@ -1,0 +1,19 @@
+{
+  "name": "ryan-design",
+  "private": true,
+  "engines": {
+    "node": ">=22.20.0"
+  },
+  "devDependencies": {
+    "skills": "1.10.1"
+  },
+  "overrides": {
+    "skills": {
+      "tar": "8.1.7"
+    }
+  },
+  "skills": [
+    "https://github.com/pbakaus/impeccable/tree/main/.agents/skills/impeccable",
+    "https://github.com/Nutlope/hallmark/tree/main/skills/hallmark"
+  ]
+}

@@ -1,0 +1,80 @@
+name: Ryan Design dependencies
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ryan-design/**'
+      - '.github/workflows/ryan-design.yml'
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ryan-design
+    outputs:
+      lock: ${{ steps.candidate.outputs.lock }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - name: Resolve current upstream revisions
+        if: github.event_name != 'push' && github.ref == 'refs/heads/main'
+        run: node scripts/refresh-lock.mjs
+      - name: Restore and verify locked dependencies
+        run: |
+          npx --no-install skills sync --frozen-lockfile -a codex -y
+          test -s .agents/skills/impeccable/SKILL.md
+          test -x .agents/skills/impeccable/scripts/impeccable
+          test -s .agents/skills/hallmark/SKILL.md
+          test -s .agents/skills/hallmark/scripts/sloplint.mjs
+          node --check scripts/bootstrap.mjs
+          ./scripts/bootstrap --help
+      - name: Smoke-test installation on a clean Linux runner
+        if: github.event_name == 'push'
+        run: |
+          git init --bare -q "$RUNNER_TEMP/device-test.git"
+          git push -q "$RUNNER_TEMP/device-test.git" HEAD:refs/heads/main
+          ./scripts/bootstrap install --origin "$RUNNER_TEMP/device-test.git" --agents-file "$RUNNER_TEMP/AGENTS.md"
+          ~/.agents/skills/ryan-design/scripts/bootstrap update
+          grep -Fq '~/.agents/skills/ryan-design/SKILL.md' "$RUNNER_TEMP/AGENTS.md"
+      - name: Record validated lock change
+        id: candidate
+        if: github.event_name != 'push' && github.ref == 'refs/heads/main'
+        run: |
+          if ! git diff --quiet -- skills-lock.json; then
+            echo "lock=$(base64 -w0 skills-lock.json)" >> "$GITHUB_OUTPUT"
+            git diff -- skills-lock.json >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  publish:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'push' && needs.verify.outputs.lock != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Commit the verified lock to main
+        env:
+          VERIFIED_LOCK: ${{ needs.verify.outputs.lock }}
+        run: |
+          printf '%s' "$VERIFIED_LOCK" | base64 --decode > ryan-design/skills-lock.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- ryan-design/skills-lock.json
+          git commit -m 'Update Ryan Design skill dependencies'
+          git push origin HEAD:refs/heads/main

@@ -5,6 +5,7 @@ This repository stores reusable agent skills. Each top-level directory should be
 ## Current Skills
 
 - `opc-idea-miner/`: Python CLI skill for mining public product/startup idea signals and generating OPC/solo-founder opportunity reports.
+- `ryan-design/`: Personal product UI design workflow with two independently versioned design skills. See its README for installation and updates.
 
 ## Skill Authoring Rules
 
