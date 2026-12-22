@@ -24,4 +24,6 @@ cd agent-skills
 
 ## 维护者本地验证
 
+在本目录运行 `node --test tests/*.test.mjs`。交互测试需要将 `RYAN_DESIGN_PLAYWRIGHT` 设为本机 Playwright 或 playwright-core 模块的绝对路径，`RYAN_DESIGN_SHELL` 设为独立 Playwright Chromium 的 `chrome-headless-shell` 可执行文件。未配置时跳过浏览器用例。只读[复用检查](references/component-reuse.md)和[离线调参](references/tweaks.md)脚本仅依赖 Node 内置模块。
+
 从本目录运行 `npm ci --ignore-scripts` 和 `npx --no-install skills sync --frozen-lockfile -a codex -y` 可恢复当前锁定版本。要重算候选版本，运行 `node scripts/refresh-lock.mjs`。技能安装在本目录的 `.agents/skills/`，项目锁和 npm 锁随 Git 提交。

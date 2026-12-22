@@ -1,0 +1,213 @@
+<template id="ryan-tweaks">
+  <style>
+    :host { all: initial; position: fixed; inset: 0; z-index: 2147483646; pointer-events: none;
+      color-scheme: light dark; font: 14px/1.4 system-ui,sans-serif; color: CanvasText;
+      --line: color-mix(in srgb,CanvasText 14%,transparent); --panel: Canvas;
+      --sub: color-mix(in srgb,CanvasText 69%,Canvas); --accent: light-dark(#2458ba,#99bcff) }
+    * { box-sizing: border-box }
+    [hidden] { display: none !important }
+    aside { position: absolute; bottom: max(12px,env(safe-area-inset-bottom)); right: 12px;
+      display: flex; flex-direction: column; max-height: 65%; pointer-events: auto }
+    aside.top { bottom: auto; top: max(12px,env(safe-area-inset-top)) }
+    button,textarea,input { font: inherit; color: inherit; accent-color: var(--accent) }
+    button { background: transparent; border: 0; border-radius: 9px; min-height: 44px; cursor: pointer; padding: 0 10px }
+    button:hover, button[aria-pressed=true] { background: var(--line) }
+    button:focus-visible,input:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
+    #open,section { background: var(--panel); border: 1px solid var(--line); box-shadow: 0 5px 26px #0002 }
+    #open { border-radius: 24px; display: flex; gap: 7px; align-items: center; padding: 0 15px }
+    section { width: min(328px,100vw - 24px); max-height: 620px; overflow: auto;
+      overscroll-behavior: contain; padding: 0 14px 10px; border-radius: 18px }
+    @media (min-height: 360px) {
+      section { display: flex; flex-direction: column }
+      #edit { overflow: auto; overscroll-behavior: contain }
+      header, #tools, footer { flex: none }
+    }
+    header,footer,nav,label { display: flex; align-items: center; gap: 4px }
+    header { position: sticky; top: 0; z-index: 1; background: var(--panel); padding: 3px 0; border-bottom: 1px solid var(--line) }
+    header strong { flex: auto; font-size: 15px }
+    header button { min-width: 44px; padding: 0 6px }
+    nav,footer { justify-content: space-between }
+    nav button, footer button { padding: 0 6px; flex: 1 }
+    footer { border-top: 1px solid var(--line); margin-top: 4px }
+    #copy { font-weight: 600; color: var(--accent) }
+    label { gap: 10px; min-height: 44px }
+    label span { width: 6em; overflow-wrap: anywhere }
+    output { min-width: 4.6em; text-align: right; color: var(--sub); font-variant-numeric: tabular-nums }
+    input { margin: 0; flex: 1; min-width: 0; height: 36px; cursor: pointer }
+    input[type=color] { padding: 0; border: 0; background: none; height: 28px }
+    textarea { width: 100%; background: var(--panel); border: 1px solid var(--line); font: 12px/1.5 monospace }
+    #info { color: var(--sub); overflow-wrap: anywhere; font-size: 13px }
+    #overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden }
+    #overlay i { position: absolute; outline: 1px solid #3571da; font: 12px/18px system-ui; color: white }
+    #overlay b { position: absolute; background: #2458ba; padding: 0 4px; white-space: nowrap; border-radius: 3px }
+  </style>
+  <div id="overlay" aria-hidden="true" hidden></div>
+  <aside>
+    <button id="open" aria-expanded="false" aria-controls="settings">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">
+        <path d="M1 5h3m4 0h7M1 11h7m4 0h3"/><circle cx="6" cy="5" r="2"/><circle cx="10" cy="11" r="2"/>
+      </svg>调参
+    </button>
+    <section id="settings" aria-label="设计稿调参" hidden>
+      <header><strong>调参</strong><button id="position">移到顶部</button><button id="close">收起</button></header>
+      <div id="edit">
+        <nav id="density" aria-label="间距" hidden><button>紧凑</button><button>标准</button><button>宽松</button></nav>
+        <div id="controls"></div>
+      </div>
+      <nav id="tools"><button id="compare" aria-pressed="false">看初稿</button><button id="theme" hidden></button><button id="grid" hidden aria-pressed="false">标注</button></nav>
+      <footer><button id="reset">重置</button><button id="copy">复制参数</button></footer>
+      <textarea hidden rows="4" readonly aria-label="参数 JSON"></textarea>
+      <div id="info" role="status"></div>
+    </section>
+  </aside>
+</template>
+<script>
+(() => {
+  const config = /*CONFIG*/
+  const root = document.documentElement
+  const host = document.createElement('div')
+  const ui = host.attachShadow({ mode: 'open' })
+  ui.append(document.getElementById('ryan-tweaks').content.cloneNode(true))
+  document.body.append(host)
+  const $ = s => ui.querySelector(s)
+  const info = $('#info'), overlay = $('#overlay')
+  const initialTheme = root.getAttribute('data-theme')
+  function attr(name, value) {
+    if (value === null) root.removeAttribute(name)
+    else root.setAttribute(name, value)
+  }
+  function toggle(open) {
+    $('#open').hidden = open
+    $('#settings').hidden = !open
+    $('#open').setAttribute('aria-expanded', open)
+    $(open ? '#close' : '#open').focus({ preventScroll: true })
+  }
+  $('#open').onclick = () => toggle(true)
+  $('#close').onclick = () => toggle(false)
+  ui.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.stopPropagation(); toggle(false) }
+  })
+  $('#position').onclick = e => {
+    e.target.textContent = $('aside').classList.toggle('top') ? '移到底部' : '移到顶部'
+  }
+
+  const controls = []
+  const invalid = []
+  let comparing = false
+  const theme = () => root.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+  for (const [name, options] of Object.entries(config.controls)) {
+    const base = getComputedStyle(root).getPropertyValue(name).trim()
+    const { values, label, color, density } = options
+    if (color ? !/^#[0-9a-f]{6}$/i.test(base) : !values.includes(base) ||
+      (density && (values[0] === base || values.at(-1) === base))) {
+      invalid.push(name)
+      continue
+    }
+    const line = document.createElement('label')
+    const input = document.createElement('input')
+    const text = document.createElement('span')
+    const value = document.createElement('output')
+    text.textContent = label
+    input.type = color ? 'color' : 'range'
+    input.setAttribute('aria-label', label)
+    if (!color) { input.min = 0; input.max = values.length - 1 }
+    line.append(text, input, value)
+    $('#controls').append(line)
+    const c = { name, base, values, density, input, value, color, next: null,
+      saved: root.style.getPropertyValue(name), priority: root.style.getPropertyPriority(name) }
+    input.oninput = () => {
+      c.next = color ? input.value : values[input.value]
+      update()
+    }
+    controls.push(c)
+  }
+  const spacing = controls.filter(c => c.density)
+  const preset = (c, i) => [c.values[0], c.base, c.values.at(-1)][i]
+  $('#density').hidden = !spacing.length
+  const buttons = [...$('#density').children]
+  buttons.forEach((b, i) => b.onclick = () => {
+    for (const c of spacing) c.next = i === 1 ? null : preset(c, i)
+    update()
+  })
+  $('#compare').onclick = () => { comparing = !comparing; update() }
+  $('#theme').hidden = !config.theme
+  $('#theme').onclick = () => { root.dataset.theme = theme() === 'dark' ? 'light' : 'dark'; update() }
+  $('#grid').hidden = !config.grid
+  $('#grid').onclick = () => { overlay.hidden = !overlay.hidden; guides() }
+
+  function update() {
+    $('#compare').setAttribute('aria-pressed', comparing)
+    $('#compare').textContent = comparing ? '看调整' : config.original ? '看原版' : '看初稿'
+    if (config.original) root.toggleAttribute('data-ryan-original', comparing)
+    $('#edit').inert = comparing
+    $('#edit').style.opacity = comparing ? '.55' : '1'
+    $('#theme').textContent = theme() === 'dark' ? '浅色' : '深色'
+    for (const c of controls) {
+      if (comparing || c.next === null) root.style.setProperty(c.name, c.saved, c.priority)
+      else root.style.setProperty(c.name, c.next)
+    }
+    for (const c of controls) {
+      if (c.color && !comparing && c.next === null) c.base = getComputedStyle(root).getPropertyValue(c.name).trim()
+      const v = c.next ?? c.base
+      c.input.value = c.color ? v : c.values.indexOf(v)
+      c.input.setAttribute('aria-valuetext', v)
+      c.value.textContent = v
+    }
+    buttons.forEach((b, i) => b.setAttribute('aria-pressed', spacing.every(c => (c.next ?? c.base) === preset(c, i))))
+    $('textarea').hidden = true
+    info.textContent = invalid.length ? '请核对变量初值与刻度 ' + invalid.join('、') : ''
+    guides()
+  }
+
+  function guides() {
+    $('#grid').setAttribute('aria-pressed', !overlay.hidden)
+    overlay.replaceChildren()
+    if (overlay.hidden) return
+    const cell = config.grid + 'px'
+    overlay.style.background = 'linear-gradient(#3571da1a 1px,transparent 1px),linear-gradient(90deg,#3571da1a 1px,transparent 1px)'
+    overlay.style.backgroundSize = cell + ' ' + cell
+    for (const el of document.querySelectorAll('[data-ryan-measure]')) {
+      const { top, left, width, height } = el.getBoundingClientRect()
+      if (!width || !height || top > innerHeight || top + height < 0) continue
+      const box = document.createElement('i')
+      Object.assign(box.style, { top: top+'px', left: left+'px', width: width+'px', height: height+'px' })
+      const note = document.createElement('b')
+      const prop = el.dataset.ryanMeasure || 'gap'
+      note.textContent = prop + ' ' + getComputedStyle(el).getPropertyValue(prop)
+      note.style.top = top >= 19 ? '-19px' : '0'
+      if (el.parentElement.closest('[data-ryan-measure]')) note.style.right = '0'
+      box.append(note)
+      overlay.append(box)
+    }
+  }
+  let pending = false
+  function refresh() {
+    if (pending || overlay.hidden) return
+    pending = true
+    requestAnimationFrame(() => { pending = false; guides() })
+  }
+  window.addEventListener('scroll', refresh, true)
+  window.addEventListener('resize', refresh)
+  $('#reset').onclick = () => {
+    comparing = false
+    overlay.hidden = true
+    if (config.theme) attr('data-theme', initialTheme)
+    for (const c of controls) c.next = null
+    update()
+  }
+  $('#copy').onclick = async () => {
+    const json = JSON.stringify(Object.fromEntries(controls.map(c => [c.name, c.next ?? c.base])), null, 2)
+    try {
+      await navigator.clipboard.writeText(json)
+      info.textContent = '已复制调整后的参数'
+    } catch {
+      const area = $('textarea')
+      area.value = json
+      area.hidden = false
+      area.select()
+      info.textContent = '已选中参数，可手动复制'
+    }
+  }
+  update()
+})()
+</script>

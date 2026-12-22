@@ -31,6 +31,8 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci --ignore-scripts
+      - name: Test design tools
+        run: node --test tests/*.test.mjs
       - name: Resolve current upstream revisions
         if: github.event_name != 'push' && github.ref == 'refs/heads/main'
         run: node scripts/refresh-lock.mjs
