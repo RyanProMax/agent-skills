@@ -10,8 +10,8 @@
       "via": "."
     },
     "impeccable": {
-      "commit": "509ebf43a9540fce3ce67f904ce05768db76649d",
-      "computedHash": "b8aa2b17eacffd2d44122e1fe104c456d1998e3a8272a8ad33329980e9b2113a",
+      "commit": "4216d6b1d942f86182a098b63badabaff4019138",
+      "computedHash": "15cf2d33fb76c6778f85707788206038de0a85d522e0469fd215100c5390c454",
       "ref": "main",
       "skillPath": ".agents/skills/impeccable/SKILL.md",
       "source": "pbakaus/impeccable",
